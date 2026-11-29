@@ -1,8 +1,9 @@
-const CACHE_NAME = "rmcc-library-shell-v1";
+const CACHE_NAME = "rmcc-library-shell-v2";
 const CORE_FILES = [
   "./index.html",
   "./manifest.json",
   "./icon.svg",
+  "./quiz-books.json",
   "./fonts/DejaVuSans.ttf",
   "./fonts/DejaVuSans-Bold.ttf",
   "./data/sunday-school.json",

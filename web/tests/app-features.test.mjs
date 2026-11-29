@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import test from "node:test";
 import ts from "typescript";
 
 const require = createRequire(import.meta.url);
 
-async function loadTypeScriptModule(relativePath) {
+async function loadTypeScriptModule(relativePath, dependencies = {}) {
   const source = await readFile(new URL(relativePath, import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const loaded = { exports: {} };
-  new Function("exports", "require", "module", compiled)(loaded.exports, require, loaded);
+  const moduleRequire = (specifier) => dependencies[specifier] ?? require(specifier);
+  new Function("exports", "require", "module", compiled)(loaded.exports, moduleRequire, loaded);
   return loaded.exports;
 }
 
@@ -104,6 +105,18 @@ test("library validator rejects mismatched or malformed records", async () => {
   assert.throws(() => validateLibraryData({ ...valid, lessons: [{ id: "ss-001", title: "Only a title" }] }, "sunday-school", "Sunday School", "lessons"));
 });
 
+test("every JSON file in public data is registered for display", async () => {
+  const { LIBRARIES } = await loadTypeScriptModule("../src/lib/library-registry.ts");
+  const dataFiles = (await readdir(new URL("../public/data/", import.meta.url)))
+    .filter((fileName) => fileName.endsWith(".json"))
+    .sort();
+  assert.deepEqual(
+    LIBRARIES.map((library) => library.dataFile).sort(),
+    dataFiles,
+    "every JSON file in public/data must be registered for display",
+  );
+});
+
 test("every bundled library passes the runtime content validator", async () => {
   const [{ LIBRARIES }, { validateLibraryData }] = await Promise.all([
     loadTypeScriptModule("../src/lib/library-registry.ts"),
@@ -116,6 +129,56 @@ test("every bundled library passes the runtime content validator", async () => {
       data,
       `${library.dataFile} must be loadable by the app`,
     );
+  }
+});
+
+test("Bible Study keeps only available weeks and assigns duplicate entries distinct IDs", async () => {
+  const [{ LIBRARIES }, validator] = await Promise.all([
+    loadTypeScriptModule("../src/lib/library-registry.ts"),
+    loadTypeScriptModule("../src/lib/content-validator.ts"),
+  ]);
+  const { getLibrary, clearLibraryCache } = await loadTypeScriptModule("../src/lib/json-loader.ts", {
+    "./library-registry": { LIBRARIES },
+    "./content-validator": validator,
+  });
+  const source = JSON.parse(await readFile(new URL("../public/data/bible-study.json", import.meta.url), "utf8"));
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify(source), { status: 200 });
+  try {
+    const data = await getLibrary("bible-study");
+    assert.deepEqual(data.studies.map((study) => study.week), source.studies.map((study) => study.week));
+    assert.equal(data.studies.length, source.studies.length);
+    assert.equal(new Set(data.studies.map((study) => study.id)).size, data.studies.length);
+  } finally {
+    clearLibraryCache();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("one unavailable library does not block the other bundled libraries", async () => {
+  const [{ LIBRARIES }, validator] = await Promise.all([
+    loadTypeScriptModule("../src/lib/library-registry.ts"),
+    loadTypeScriptModule("../src/lib/content-validator.ts"),
+  ]);
+  const { getLibraries, clearLibraryCache } = await loadTypeScriptModule("../src/lib/json-loader.ts", {
+    "./library-registry": { LIBRARIES },
+    "./content-validator": validator,
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (path) => {
+    const fileName = String(path).split("/").pop();
+    if (fileName === "bible-study.json") return new Response("", { status: 404 });
+    const contents = await readFile(new URL(`../public/data/${fileName}`, import.meta.url), "utf8");
+    return new Response(contents, { status: 200 });
+  };
+  try {
+    const { libraries, errors } = await getLibraries();
+    assert.equal(Object.keys(libraries).length, LIBRARIES.length - 1);
+    assert.equal(libraries["sunday-school"].lessons.length > 0, true);
+    assert.ok(errors.some((error) => error.startsWith("Bible Study:")));
+  } finally {
+    clearLibraryCache();
+    globalThis.fetch = originalFetch;
   }
 });
 
