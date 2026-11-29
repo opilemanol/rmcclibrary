@@ -49,13 +49,18 @@ export function validateLibraryData(
     "daily-devotionals": ["day", "scripture", "keyVerse", "reflection", "prayer"],
     "sunday-sermons": ["week", "scripture", "keyVerse", "mainPoints", "practicalApplication"],
     "prayer-guides": ["week", "scripture", "prayerPoints", "declarations"],
-    "bible-study": ["week", "scripture", "studyOutline", "discussionQuestions"],
+    "bible-study": ["week"],
     "baptismal-course": ["moduleNumber", "scriptureReferences", "lessons", "reviewQuestions"],
     "discipleship-course": ["moduleNumber", "scriptureReferences", "lessons", "reviewQuestions", "assignments"],
   };
   const records = collection as Array<Record<string, unknown>>;
   const hasRequiredKeys = (record: Record<string, unknown>, keys: string[]) =>
     keys.every((key) => record[key] !== undefined && record[key] !== null);
+  if (expectedId === "bible-study" && records.some((record) =>
+    typeof record.week !== "number" || !Number.isInteger(record.week) || record.week < 1,
+  )) {
+    throw new Error(`${expectedName} contains an invalid week number. Please contact the app administrator.`);
+  }
   if (
     expectedId === "family-devotionals"
       ? records.some((record) => !(

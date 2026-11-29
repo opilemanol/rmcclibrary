@@ -3,7 +3,7 @@
 import {
   ArrowLeft, Bookmark, BookMarked, BookOpen, Check, ChevronLeft, ChevronRight,
   ClipboardList, Download, FileText, Heart, House, LockKeyhole, Mic2,
-  NotebookPen, Search, Share2, Sun, Trash2, UsersRound, Waves, X,
+  NotebookPen, Search, Share2, Sun, Trash2, UsersRound, Waves, X, Brain,
   HandHeart,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { devotionalDay, programmeWeek } from "@/lib/date-manager";
 import { getCollection } from "@/lib/content-service";
 import { getAvailableScheduledContent } from "@/lib/content-selection";
-import { getLibrary } from "@/lib/json-loader";
+import { getLibraries, getLibrary } from "@/lib/json-loader";
 import { LIBRARIES } from "@/lib/library-registry";
 import { clearUserData, getDatabase } from "@/lib/offline-storage";
 import { createDocumentPdf } from "@/lib/pdf-generator";
@@ -19,8 +19,9 @@ import { requestAdBeforeShare, sharePdf, shareText } from "@/lib/native-share";
 import { searchAllLibraries } from "@/lib/search-service";
 import { formatContentShare } from "@/lib/share-format";
 import type { BookmarkRecord, ContentRecord, CourseProgressRecord, FormDraft, FormTemplate, LibraryData, LibraryId, NoteRecord, ReadingRecord, ReportHistoryRecord } from "@/lib/types";
+import QuizSection from "@/components/quiz-section";
 
-type Screen = "home" | "library" | "reader" | "jotter" | "bookmarks" | "search" | "donate" | "privacy";
+type Screen = "home" | "quiz" | "library" | "reader" | "jotter" | "bookmarks" | "search" | "donate" | "privacy";
 type IconName = "book-open" | "sun" | "house" | "clipboard-list" | "mic-2" | "book-marked" | "hands-praying" | "waves" | "users-round";
 const ICONS: Record<IconName, LucideIcon> = {
   "book-open": BookOpen, sun: Sun, house: House, "clipboard-list": ClipboardList,
@@ -198,10 +199,11 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    Promise.all(LIBRARIES.map(async (library) => [library.id, await getLibrary(library.id)] as const))
-      .then((loaded) => {
+    getLibraries()
+      .then(({ libraries: loaded, errors }) => {
         if (active) {
-          setLibraries(Object.fromEntries(loaded));
+          setLibraries(loaded);
+          setLoadError(errors.join(" "));
           setContentLoading(false);
         }
       })
@@ -470,6 +472,7 @@ export default function Home() {
 
   const nav = [
     { key: "home" as const, label: "Home", icon: House },
+    { key: "quiz" as const, label: "Quiz", icon: Brain },
     { key: "jotter" as const, label: "Jotter", icon: NotebookPen },
     { key: "donate" as const, label: "Donate", icon: Heart },
     { key: "privacy" as const, label: "Privacy", icon: LockKeyhole },
@@ -532,6 +535,8 @@ export default function Home() {
         <section className="main-content">
           {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15} /></button></div>}
           {loadError && <div className="error-banner" role="alert">{loadError}</div>}
+
+          {screen === "quiz" && <QuizSection onExit={() => setScreen("home")} onNotice={setNotice} />}
 
           {screen === "home" && <div className="page home-page">
             <div className="welcome-panel">
@@ -597,7 +602,7 @@ export default function Home() {
                 {currentLibrary.id !== "baptismal-course" && currentLibrary.id !== "discipleship-course" && <label className="selector-label">{currentLibrary.id.includes("devotional") ? "Day" : "Week"} <select value={record?.id ?? ""} onChange={(event) => { const selected = currentItems.find((item) => item.id === event.target.value); if (selected) openRecord(libraryId, selected); }}><option value="" disabled>Select</option>{currentItems.map((item, index) => <option key={item.id} value={item.id}>{currentLibrary.id.includes("devotional") ? `Day ${item.day ?? index + 1}` : `Week ${item.week ?? index + 1}`} · {item.title}</option>)}</select>{currentLibrary.id.includes("devotional") && <><span className="date-picker-label">Date</span><input aria-label="Select devotional date" type="date" onChange={(event) => { if (!event.target.value) return; const day = devotionalDay(new Date(`${event.target.value}T12:00:00`)); const selected = getAvailableScheduledContent(currentItems, "day", day); if (selected) { openRecord(libraryId, selected); if (selected.day !== day) setNotice(`Showing available devotional Day ${selected.day} for the selected date.`); } }} /></>}</label>}
               </div>
               {(currentLibrary.id === "baptismal-course" || currentLibrary.id === "discipleship-course") && <div className="library-grid course-grid">{activeItems.map((item) => <button className="library-card" key={item.id} onClick={() => openRecord(libraryId, item)}><span className="library-icon"><BookOpen size={22} /></span><span className="library-card-content"><strong>{item.title}</strong><small>{textValue(item.description)}</small><em>Module {item.moduleNumber}</em></span><ChevronRight size={18} /></button>)}</div>}
-              {currentLibrary.id !== "baptismal-course" && currentLibrary.id !== "discipleship-course" && <div className="content-list">{activeItems.slice(0, 100).map((item) => <button className="content-row" key={item.id} onClick={() => openRecord(libraryId, item)}><span className="row-number">{String(item.day ?? item.week ?? 0).padStart(2, "0")}</span><span className="content-row-text"><strong>{item.title}</strong><small>{textValue(item.theme ?? item.topic ?? item.scripture ?? item.description)}</small></span>{reading[itemId(libraryId, item.id)] && <Check className="done-check" size={18} />}<ChevronRight size={18} /></button>)}</div>}
+              {currentLibrary.id !== "baptismal-course" && currentLibrary.id !== "discipleship-course" && <div className="content-list">{activeItems.map((item) => <button className="content-row" key={item.id} onClick={() => openRecord(libraryId, item)}><span className="row-number">{String(item.day ?? item.week ?? 0).padStart(2, "0")}</span><span className="content-row-text"><strong>{item.title}</strong><small>{textValue(item.theme ?? item.topic ?? item.scripture ?? item.description)}</small></span>{reading[itemId(libraryId, item.id)] && <Check className="done-check" size={18} />}<ChevronRight size={18} /></button>)}</div>}
               {contentLoading && currentItems.length === 0 ? <div className="empty-state" role="status"><Search size={30} /><h3>Loading library content...</h3></div> : loadError && currentItems.length === 0 ? <div className="empty-state"><Search size={30} /><h3>Library content is unavailable</h3><p>Please restart the app or contact the app administrator.</p></div> : currentItems.length === 0 ? <div className="empty-state"><Search size={30} /><h3>No resources are available yet</h3></div> : activeItems.length === 0 && <div className="empty-state"><Search size={30} /><h3>No matching content</h3><p>Try a different title, topic or scripture reference.</p></div>}
             </>}
           </div>}
@@ -671,7 +676,7 @@ export default function Home() {
 
           {screen === "donate" && <div className="page narrow-page"><div className="page-heading"><p className="eyebrow">SUPPORT THE MINISTRY</p><h1>Donate</h1><p className="muted">Thank you for supporting the work of RMCC Intl.</p></div><div className="donate-card"><span className="library-icon"><Heart size={24} /></span><h2>Giving information</h2><p>Use the bank account details below for your donation.</p><dl><div><dt>Bank name</dt><dd>FCMB</dd></div><div><dt>Account name</dt><dd>Restoration Mandate Gospel Mission International</dd></div><div><dt>Account number</dt><dd>6838521011</dd></div></dl><small>No payment is collected through this app.</small></div></div>}
 
-          {screen === "privacy" && <div className="page narrow-page"><div className="page-heading"><p className="eyebrow">YOUR INFORMATION</p><h1>Privacy</h1><p className="muted">How RMCC Church Library handles your data.</p></div><div className="privacy-card"><section><h2>Stored on this device</h2><p>Bookmarks, jotter notes, reading history, course progress, programme settings, form drafts and saved reports are stored in the app&apos;s local IndexedDB database. They remain available offline and are not uploaded to a church server.</p></section><section><h2>Advertising</h2><p>The Android app includes the Google Mobile Ads SDK. Before sharing library resources or reports as text or PDF, the app requests an interstitial ad. If an ad is unavailable, you can continue sharing. Google may process data as described in its privacy information when an ad loads.</p></section><section><h2>Manage local data</h2><p>Deleting local data permanently removes notes, bookmarks, saved forms, reports and reading progress from this device.</p><button className="button button-danger" onClick={async () => { if (!window.confirm("Clear all notes, bookmarks, form drafts, saved reports and reading progress from this device? This cannot be undone.")) return; try { await clearUserData(); await loadSavedData(); setNotice("Local application data cleared."); } catch { setNotice("Could not clear local data. Please try again."); } }}>Clear local data</button></section><p className="app-version">RMCC Church Library · Version 1.0</p></div></div>}
+          {screen === "privacy" && <div className="page narrow-page"><div className="page-heading"><p className="eyebrow">YOUR INFORMATION</p><h1>Privacy</h1><p className="muted">How RMCC Church Library handles your data.</p></div><div className="privacy-card"><section><h2>Stored on this device</h2><p>Bookmarks, jotter notes, reading history, course progress, quiz history, player name, programme settings, form drafts and saved reports are stored in the app&apos;s local IndexedDB database. They remain available offline and are not uploaded to a church server.</p></section><section><h2>Advertising</h2><p>The Android app includes the Google Mobile Ads SDK. Before sharing library resources or reports as text or PDF, the app requests an interstitial ad. If an ad is unavailable, you can continue sharing. Google may process data as described in its privacy information when an ad loads.</p></section><section><h2>Manage local data</h2><p>Deleting local data permanently removes notes, bookmarks, quiz history and progress, player name, saved forms, reports and reading progress from this device.</p><button className="button button-danger" onClick={async () => { if (!window.confirm("Clear all notes, bookmarks, quiz history, player name, form drafts, saved reports and reading progress from this device? This cannot be undone.")) return; try { await clearUserData(); await loadSavedData(); setNotice("Local application data cleared."); } catch { setNotice("Could not clear local data. Please try again."); } }}>Clear local data</button></section><p className="app-version">RMCC Church Library · Version 1.0</p></div></div>}
         </section>
       </div>
 

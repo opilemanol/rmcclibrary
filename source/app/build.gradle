@@ -54,6 +54,7 @@ def adMobConfig = [
     productionAppId: 'ca-app-pub-5927630860510493~2568705315',
     productionBannerId: 'ca-app-pub-5927630860510493/5090926876',
     testInterstitialId: 'ca-app-pub-3940256099942544/1033173712',
+    testRewardedId: 'ca-app-pub-3940256099942544/5224354917',
     testAppId: 'ca-app-pub-3940256099942544~3347511713',
     testBannerId: 'ca-app-pub-3940256099942544/9214589741',
 ]
@@ -80,6 +81,8 @@ android {
             resValue "string", "admobAppId", adMobConfig.testAppId
             resValue "string", "admobBannerAdUnitId", adMobConfig.testBannerId
             buildConfigField "String", "INTERSTITIAL_AD_UNIT_ID", "\"${adMobConfig.testInterstitialId}\""
+            buildConfigField "String", "QUIZ_INTERSTITIAL_AD_UNIT_ID", "\"${adMobConfig.testInterstitialId}\""
+            buildConfigField "String", "REWARDED_AD_UNIT_ID", "\"${adMobConfig.testRewardedId}\""
         }
         release {
             signingConfig signingConfigs.release
@@ -87,6 +90,8 @@ android {
             resValue "string", "admobAppId", adMobConfig.productionAppId
             resValue "string", "admobBannerAdUnitId", adMobConfig.productionBannerId
             buildConfigField "String", "INTERSTITIAL_AD_UNIT_ID", "\"${releaseInterstitialId}\""
+            buildConfigField "String", "QUIZ_INTERSTITIAL_AD_UNIT_ID", "\"\""
+            buildConfigField "String", "REWARDED_AD_UNIT_ID", "\"\""
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
