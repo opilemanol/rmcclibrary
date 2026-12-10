@@ -3,4 +3,5 @@
     <files-path path="twa_splash/" name="twa_splash" />
     
     <cache-path name="shared_pdfs" path="." />
+    <cache-path name="shared_quiz" path="shared_quiz/" />
 </paths>
